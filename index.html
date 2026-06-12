@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>相続税 ざっくり試算</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<main class="max-w-5xl mx-auto p-4 md:p-6">
+  <header class="mb-6">
+    <h1 class="text-2xl md:text-3xl font-bold text-slate-900">相続税 ざっくり試算</h1>
+    <p class="text-sm text-slate-600 mt-1">基礎控除 → 法定相続分按分 → 累進税率 適用の概算ツールです。</p>
+  </header>
+
+  <section role="alert" class="mb-6 p-4 bg-amber-50 border border-amber-300 rounded text-sm text-amber-900">
+    <strong>ご注意:</strong> 本ツールは <strong>ざっくり試算</strong> のみです。配偶者の税額軽減・小規模宅地等の特例・未成年者控除・障害者控除・相次相続控除 等は未対応。実額は税理士確認必須です。本ツールは<strong>税務助言ではありません</strong>。
+  </section>
+
+  <section class="bg-white p-4 md:p-6 rounded shadow mb-6">
+    <h2 class="text-xl font-semibold mb-4 text-slate-900">相続財産</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label for="totalAssets" class="block text-sm font-medium mb-1">相続財産総額 (万円)</label>
+        <input id="totalAssets" type="number" class="w-full border rounded p-2" value="10000" step="100" min="0" />
+        <p class="text-xs text-slate-500 mt-1">課税価格の合計額 (生命保険金等の非課税枠は手動で控除済の値を入力)</p>
+      </div>
+      <div>
+        <label for="splitPattern" class="block text-sm font-medium mb-1">法定相続分パターン</label>
+        <select id="splitPattern" class="w-full border rounded p-2">
+          <option value="spouse_children">配偶者あり + 子 (配偶者 1/2・子で 1/2 均等)</option>
+          <option value="spouse_parents">配偶者あり + 親 (配偶者 2/3・親で 1/3 均等)</option>
+          <option value="spouse_siblings">配偶者あり + 兄弟姉妹 (配偶者 3/4・兄弟で 1/4 均等)</option>
+          <option value="children_only">配偶者なし + 子のみ (子で均等)</option>
+          <option value="parents_only">配偶者なし + 親のみ (親で均等)</option>
+          <option value="siblings_only">配偶者なし + 兄弟姉妹のみ (兄弟で均等)</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white p-4 md:p-6 rounded shadow mb-6">
+    <h2 class="text-xl font-semibold mb-4 text-slate-900">法定相続人 構成</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div>
+        <label for="hasSpouse" class="block text-sm font-medium mb-1">配偶者</label>
+        <select id="hasSpouse" class="w-full border rounded p-2">
+          <option value="1">あり</option>
+          <option value="0">なし</option>
+        </select>
+      </div>
+      <div>
+        <label for="numChildren" class="block text-sm font-medium mb-1">子の人数</label>
+        <input id="numChildren" type="number" class="w-full border rounded p-2" value="2" step="1" min="0" max="20" />
+      </div>
+      <div>
+        <label for="numParents" class="block text-sm font-medium mb-1">親の人数</label>
+        <input id="numParents" type="number" class="w-full border rounded p-2" value="0" step="1" min="0" max="2" />
+      </div>
+      <div>
+        <label for="numSiblings" class="block text-sm font-medium mb-1">兄弟姉妹の人数</label>
+        <input id="numSiblings" type="number" class="w-full border rounded p-2" value="0" step="1" min="0" max="20" />
+      </div>
+    </div>
+    <div class="mt-3 text-xs text-slate-500">
+      ※ 法定相続人数 = 上記の合計 (パターンに含まれない区分は法定相続分按分に使用しません)
+    </div>
+  </section>
+
+  <section class="bg-white p-4 md:p-6 rounded shadow mb-6">
+    <div class="flex flex-wrap gap-2">
+      <button id="calcBtn" class="bg-sky-600 text-white px-4 py-2 rounded hover:bg-sky-700" aria-label="試算実行">試算実行</button>
+      <button id="saveBtn" class="bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700" aria-label="履歴に保存">履歴に保存</button>
+      <button id="clearHistory" class="ml-auto text-xs text-rose-600 underline" aria-label="履歴をクリア">履歴クリア</button>
+    </div>
+  </section>
+
+  <section class="bg-white p-4 md:p-6 rounded shadow mb-6">
+    <h2 class="text-xl font-semibold mb-4 text-slate-900">試算結果</h2>
+    <div id="summary" class="text-sm space-y-1 text-slate-700 mb-4"></div>
+
+    <h3 class="text-lg font-semibold mt-4 mb-2">控除前後の対比</h3>
+    <table class="w-full text-sm border-collapse mb-6">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="border p-2 text-left">項目</th>
+          <th class="border p-2 text-right">金額 (円)</th>
+        </tr>
+      </thead>
+      <tbody id="dedTable"></tbody>
+    </table>
+
+    <h3 class="text-lg font-semibold mt-4 mb-2">法定相続人別 税額一覧</h3>
+    <table class="w-full text-sm border-collapse">
+      <thead class="bg-slate-100">
+        <tr>
+          <th class="border p-2 text-left">相続人</th>
+          <th class="border p-2 text-right">法定相続分</th>
+          <th class="border p-2 text-right">取得額 (円)</th>
+          <th class="border p-2 text-right">税率</th>
+          <th class="border p-2 text-right">控除額 (円)</th>
+          <th class="border p-2 text-right">個別税額 (円)</th>
+        </tr>
+      </thead>
+      <tbody id="heirsTable"></tbody>
+      <tfoot>
+        <tr class="bg-slate-50 font-semibold">
+          <td class="border p-2" colspan="5">相続税 総額</td>
+          <td class="border p-2 text-right" id="totalTax">¥0</td>
+        </tr>
+      </tfoot>
+    </table>
+  </section>
+
+  <section class="bg-white p-4 md:p-6 rounded shadow mb-6">
+    <h2 class="text-xl font-semibold mb-4 text-slate-900">試算履歴 (最大 30 件)</h2>
+    <ul id="history" class="text-sm space-y-2"></ul>
+  </section>
+
+  <footer class="text-xs text-slate-500 text-center mt-8 pb-6">
+    本ツールはざっくり試算用途のみ。配偶者の税額軽減/小規模宅地等の特例 等は未対応。実額は税理士確認必須。税務助言ではない・投資助言ではない。
+  </footer>
+</main>
+
+<script>
+const LS_KEY = 'inheritance-tax-quick-jp:history';
+
+const $ = (id) => document.getElementById(id);
+
+// 相続税 速算表 (取得金額 円・税率・控除額)
+const TAX_BRACKETS = [
+  { upTo:   10_000_000, rate: 0.10, deduction:          0 },
+  { upTo:   30_000_000, rate: 0.15, deduction:    500_000 },
+  { upTo:   50_000_000, rate: 0.20, deduction:  2_000_000 },
+  { upTo:  100_000_000, rate: 0.30, deduction:  7_000_000 },
+  { upTo:  200_000_000, rate: 0.40, deduction: 17_000_000 },
+  { upTo:  300_000_000, rate: 0.45, deduction: 27_000_000 },
+  { upTo:  600_000_000, rate: 0.50, deduction: 42_000_000 },
+  { upTo: Infinity,     rate: 0.55, deduction: 72_000_000 },
+];
+
+function calcTax(amount) {
+  if (amount <= 0) return { rate: 0, deduction: 0, tax: 0 };
+  for (const b of TAX_BRACKETS) {
+    if (amount <= b.upTo) {
+      const tax = Math.max(0, amount * b.rate - b.deduction);
+      return { rate: b.rate, deduction: b.deduction, tax };
+    }
+  }
+  return { rate: 0, deduction: 0, tax: 0 };
+}
+
+function buildHeirs() {
+  const pat = $('splitPattern').value;
+  const hasSpouse = +$('hasSpouse').value === 1;
+  const nc = +$('numChildren').value;
+  const np = +$('numParents').value;
+  const ns = +$('numSiblings').value;
+  const heirs = [];
+
+  const addGroup = (label, count, totalRatio) => {
+    if (count <= 0) return;
+    const per = totalRatio / count;
+    for (let i = 1; i <= count; i++) {
+      heirs.push({ name: `${label}${count > 1 ? i : ''}`, ratio: per });
+    }
+  };
+
+  switch (pat) {
+    case 'spouse_children':
+      if (hasSpouse) heirs.push({ name: '配偶者', ratio: 1/2 });
+      addGroup('子', nc, hasSpouse ? 1/2 : 1);
+      break;
+    case 'spouse_parents':
+      if (hasSpouse) heirs.push({ name: '配偶者', ratio: 2/3 });
+      addGroup('親', np, hasSpouse ? 1/3 : 1);
+      break;
+    case 'spouse_siblings':
+      if (hasSpouse) heirs.push({ name: '配偶者', ratio: 3/4 });
+      addGroup('兄弟姉妹', ns, hasSpouse ? 1/4 : 1);
+      break;
+    case 'children_only':
+      addGroup('子', nc, 1);
+      break;
+    case 'parents_only':
+      addGroup('親', np, 1);
+      break;
+    case 'siblings_only':
+      addGroup('兄弟姉妹', ns, 1);
+      break;
+  }
+  return heirs;
+}
+
+function countLegalHeirs() {
+  const hasSpouse = +$('hasSpouse').value === 1 ? 1 : 0;
+  const nc = +$('numChildren').value;
+  const np = +$('numParents').value;
+  const ns = +$('numSiblings').value;
+  return hasSpouse + nc + np + ns;
+}
+
+const fmt = (n) => '¥' + Math.round(n).toLocaleString('ja-JP');
+
+function calcAll() {
+  const totalManYen = +$('totalAssets').value;
+  const totalYen = totalManYen * 10_000;
+  const legalHeirs = countLegalHeirs();
+  const basicDeduction = 30_000_000 + 6_000_000 * legalHeirs;
+  const taxable = Math.max(0, totalYen - basicDeduction);
+
+  const heirs = buildHeirs();
+  const rows = heirs.map(h => {
+    const acquired = taxable * h.ratio;
+    const { rate, deduction, tax } = calcTax(acquired);
+    return { ...h, acquired, rate, deduction, tax };
+  });
+  const total = rows.reduce((s, r) => s + r.tax, 0);
+
+  // summary
+  $('summary').innerHTML = `
+    <div>相続財産総額: <strong>${fmt(totalYen)}</strong> (${totalManYen.toLocaleString('ja-JP')} 万円)</div>
+    <div>法定相続人数: <strong>${legalHeirs} 人</strong> (基礎控除計算用)</div>
+    <div>基礎控除額: 3,000万 + 600万 × ${legalHeirs} = <strong>${fmt(basicDeduction)}</strong></div>
+    <div>課税遺産総額 (控除後): <strong>${fmt(taxable)}</strong></div>
+  `;
+
+  // dedTable
+  $('dedTable').innerHTML = `
+    <tr><td class="border p-2">控除前 (相続財産総額)</td><td class="border p-2 text-right">${fmt(totalYen)}</td></tr>
+    <tr><td class="border p-2">基礎控除</td><td class="border p-2 text-right">- ${fmt(basicDeduction)}</td></tr>
+    <tr class="bg-slate-50 font-semibold"><td class="border p-2">控除後 (課税遺産総額)</td><td class="border p-2 text-right">${fmt(taxable)}</td></tr>
+  `;
+
+  // heirs
+  if (rows.length === 0) {
+    $('heirsTable').innerHTML = '<tr><td class="border p-2 text-slate-500" colspan="6">該当する法定相続人がいません。パターンと人数を確認してください。</td></tr>';
+  } else {
+    $('heirsTable').innerHTML = rows.map(r => `
+      <tr>
+        <td class="border p-2">${r.name}</td>
+        <td class="border p-2 text-right">${(r.ratio * 100).toFixed(2)}%</td>
+        <td class="border p-2 text-right">${fmt(r.acquired)}</td>
+        <td class="border p-2 text-right">${(r.rate * 100).toFixed(0)}%</td>
+        <td class="border p-2 text-right">${fmt(r.deduction)}</td>
+        <td class="border p-2 text-right">${fmt(r.tax)}</td>
+      </tr>
+    `).join('');
+  }
+  $('totalTax').textContent = fmt(total);
+
+  return { totalYen, basicDeduction, taxable, totalTax: total, heirs: rows.length };
+}
+
+function saveHistory() {
+  const r = calcAll();
+  const entry = {
+    ts: new Date().toISOString(),
+    totalYen: r.totalYen,
+    basicDeduction: r.basicDeduction,
+    totalTax: Math.round(r.totalTax),
+    heirs: r.heirs,
+    pattern: $('splitPattern').value,
+  };
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch {}
+  list.unshift(entry);
+  list = list.slice(0, 30);
+  localStorage.setItem(LS_KEY, JSON.stringify(list));
+  renderHistory();
+}
+
+function renderHistory() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch {}
+  const ul = $('history');
+  ul.innerHTML = '';
+  if (list.length === 0) {
+    ul.innerHTML = '<li class="text-slate-500">履歴はありません。</li>';
+    return;
+  }
+  list.forEach(e => {
+    const li = document.createElement('li');
+    li.className = 'p-2 bg-slate-50 rounded border';
+    const d = new Date(e.ts);
+    li.textContent = `${d.toLocaleString('ja-JP')} | ${e.pattern} | 財産 ${fmt(e.totalYen)} 控除 ${fmt(e.basicDeduction)} → 税額 ${fmt(e.totalTax)} (${e.heirs}人)`;
+    ul.appendChild(li);
+  });
+}
+
+$('calcBtn').addEventListener('click', calcAll);
+$('saveBtn').addEventListener('click', () => { calcAll(); saveHistory(); });
+$('clearHistory').addEventListener('click', () => {
+  if (!confirm('履歴を全件削除します。よろしいですか?')) return;
+  localStorage.removeItem(LS_KEY);
+  renderHistory();
+});
+
+calcAll();
+renderHistory();
+</script>
+</body>
+</html>
